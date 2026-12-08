@@ -9,9 +9,22 @@ if [ -z "${DB_URL}" ] && [ -n "${DATABASE_URL}" ]; then
     export DB_URL="${DATABASE_URL}"
 fi
 
-if [ -z "${APP_KEY}" ]; then
-    export APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')"
-fi
+# Ensure APP_KEY is a valid 32-byte key for AES-256-CBC (handles Render generateValue: true)
+export APP_KEY="$(php -r '
+    $key = getenv("APP_KEY") ?: "";
+    if (str_starts_with($key, "base64:")) {
+        $raw = base64_decode(substr($key, 7), true);
+        if ($raw !== false && strlen($raw) === 32) {
+            echo $key;
+            exit(0);
+        }
+    } elseif (strlen($key) === 32) {
+        echo $key;
+        exit(0);
+    }
+    $seed = $key !== "" ? $key : random_bytes(32);
+    echo "base64:" . base64_encode(hash("sha256", $seed, true));
+')"
 
 php artisan config:clear
 php artisan config:cache
